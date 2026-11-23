@@ -1,0 +1,13 @@
+services:
+  test:
+    build:
+      context: ./backend
+      args:
+        REQUIREMENTS: requirements-test.txt
+    environment:
+      DATABASE_URL: postgresql://careeros:careeros_local@db:5432/careeros
+      TEST_WEB_URL: http://web:3000
+      TEST_API_URL: http://api:8000
+    command: ["python", "-m", "pytest", "-q"]
+    depends_on:
+      - web

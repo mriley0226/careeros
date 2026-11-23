@@ -1,0 +1,56 @@
+x-backend: &backend
+  image: careeros-api:local
+  build: ./backend
+  environment:
+    DATABASE_URL: postgresql://careeros:careeros_local@db:5432/careeros
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: careeros
+      POSTGRES_PASSWORD: careeros_local
+      POSTGRES_DB: careeros
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U careeros -d careeros"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "careeros.db"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+      interval: 3s
+      timeout: 6s
+      retries: 20
+
+  web:
+    build: ./frontend
+    environment:
+      CAREEROS_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 3s
+      timeout: 8s
+      retries: 20
+
+volumes:
+  pgdata:
